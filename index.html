@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+  <title>ドッジゲーム</title>
+  <meta name="description" content="障害物をよけてスコアを稼ごう！シンプルなドッジゲーム" />
+
+  <style>
+    /* ============================
+       全体のリセットと基本スタイル
+    ============================ */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      /* 背景色（宇宙のような深い黒） */
+      background: #06060f;
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+      color: #fff;
+    }
+
+    /* ============================
+       アニメーション背景キャンバス
+       （星がゆっくり流れるエフェクト）
+    ============================ */
+    #背景キャンバス {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0; /* 一番後ろに配置 */
+    }
+
+    /* ============================
+       ゲーム全体のコンテナ
+    ============================ */
+    #ゲームコンテナ {
+      position: relative;
+      z-index: 1; /* 背景より手前に表示 */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 480px;
+      padding: 12px 16px 16px;
+      gap: 10px;
+    }
+
+    /* ============================
+       HUD（スコア表示エリア）
+    ============================ */
+    #スコア表示エリア {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 18px;
+      /* 半透明のすりガラス風デザイン */
+      background: rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 14px;
+    }
+
+    /* スコアのラベル（「スコア」「ハイスコア」文字） */
+    .スコアラベル {
+      font-size: 11px;
+      color: rgba(200, 220, 255, 0.6);
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      margin-bottom: 3px;
+    }
+
+    /* スコアの数値 */
+    .スコア数値 {
+      font-size: 26px;
+      font-weight: 700;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums; /* 数字が動いても幅が変わらない */
+    }
+
+    /* ハイスコアは金色で表示 */
+    #ハイスコア数値 {
+      color: #ffd700;
+    }
+
+    /* ============================
+       ゲームキャンバス本体
+    ============================ */
+    #ゲームキャンバス {
+      border-radius: 16px;
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      /* 青みがかった光のグロー */
+      box-shadow:
+        0 0 30px rgba(80, 150, 255, 0.25),
+        0 0 60px rgba(80, 100, 255, 0.1);
+      display: block;
+      width: 100%;
+      max-width: 448px;
+      /* タッチ操作でページをスクロールさせない */
+      touch-action: none;
+    }
+
+    /* ============================
+       スマートフォン用の操作ボタン
+    ============================ */
+    #操作ボタンエリア {
+      display: flex;
+      gap: 16px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    /* 左右ボタンの共通スタイル */
+    .操作ボタン {
+      flex: 1;
+      max-width: 150px;
+      height: 58px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      color: #fff;
+      font-size: 26px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      /* タップ時の青いハイライトを消す */
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      transition: background 0.1s, transform 0.1s;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* ボタンが押されたときのスタイル */
+    .操作ボタン:active,
+    .操作ボタン.押下中 {
+      background: rgba(90, 172, 255, 0.25);
+      border-color: rgba(90, 172, 255, 0.5);
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 星のアニメーション背景 -->
+  <canvas id="背景キャンバス"></canvas>
+
+  <!-- ゲーム全体のコンテナ -->
+  <div id="ゲームコンテナ">
+
+    <!-- スコア表示（HUD） -->
+    <div id="スコア表示エリア">
+      <div>
+        <div class="スコアラベル">スコア</div>
+        <div class="スコア数値" id="現在スコア数値">0</div>
+      </div>
+      <div style="text-align: right">
+        <div class="スコアラベル">ハイスコア</div>
+        <div class="スコア数値" id="ハイスコア数値">0</div>
+      </div>
+    </div>
+
+    <!-- ゲームが描画されるキャンバス -->
+    <canvas id="ゲームキャンバス"></canvas>
+
+    <!-- スマートフォン用の左右ボタン -->
+    <div id="操作ボタンエリア">
+      <button class="操作ボタン" id="左ボタン" aria-label="左に移動">◀</button>
+      <button class="操作ボタン" id="右ボタン" aria-label="右に移動">▶</button>
+    </div>
+
+  </div>
+
+  <script>
+  // ============================================================
+  //  定数の定義（ゲームのパラメーター）
+  // ============================================================
+
+  /** プレイヤーの幅（ピクセル） */
+  const プレイヤー幅 = 38;
+
+  /** プレイヤーの高さ（ピクセル） */
+  const プレイヤー高さ = 38;
+
+  /** プレイヤーの移動速度（1フレームで何ピクセル動くか） */
+  const プレイヤー速度 = 5;
+
+  /** キャラクター障害物のサイズ（正方形、ピクセル） */
+  const キャラクターサイズ = 46;
+
+  /** 後方互換のため衝突判定で使用する */
+  const 障害物高さ = キャラクターサイズ;
+
+  /** スコアが加算される間隔（ミリ秒） */
+  const スコア加算間隔 = 550;
+
+  /** 障害物が出現する基本間隔（ミリ秒） */
+  const 障害物出現基本間隔 = 1600;
+
+  /** 障害物の基本落下速度（ピクセル/フレーム） */
+  const 基本落下速度 = 2.8;
+
+  // ============================================================
+  //  キャンバスと描画コンテキストの取得
+  // ============================================================
+
+  /** 背景用キャンバス（星のアニメーション） */
+  const 背景キャンバス = document.getElementById('背景キャンバス');
+  const 背景描画コンテキスト = 背景キャンバス.getContext('2d');
+
+  /** ゲーム用キャンバス（プレイヤー・障害物） */
+  const ゲームキャンバス = document.getElementById('ゲームキャンバス');
+  const 描画コンテキスト = ゲームキャンバス.getContext('2d');
+
+  // ============================================================
+  //  ゲームの状態管理変数
+  // ============================================================
+
+  /**
+   * ゲームの現在の状態
+   * 'タイトル'  → タイトル画面（ゲーム開始前）
+   * 'プレイ中'  → ゲームプレイ中
+   * 'ゲームオーバー' → ゲームオーバー画面
+   */
+  let ゲーム状態 = 'タイトル';
+
+  /** 現在のスコア */
+  let 現在スコア = 0;
+
+  /** 最高スコア（ページを閉じるまで保持） */
+  let 最高スコア = 0;
+
+  /** プレイヤーのX座標（中心点） */
+  let プレイヤーX = 0;
+
+  /**
+   * 押されているキーの状態
+   * 左キー・右キーがそれぞれ押されているか
+   */
+  let キー状態 = { 左: false, 右: false };
+
+  /** 画面上に存在する障害物の配列 */
+  let 障害物一覧 = [];
+
+  /** 背景の星の配列 */
+  let 星一覧 = [];
+
+  /** スコア加算タイマー（ミリ秒） */
+  let スコアタイマー = 0;
+
+  /** 障害物出現タイマー（ミリ秒） */
+  let 出現タイマー = 0;
+
+  /** 前フレームの時刻（requestAnimationFrameで取得） */
+  let 前フレーム時刻 = 0;
+
+  /** ゲームキャンバスの幅 */
+  let キャンバス幅 = 0;
+
+  /** ゲームキャンバスの高さ */
+  let キャンバス高さ = 0;
+
+  // ============================================================
+  //  Web Audio API（効果音）
+  //  ブラウザの音声合成機能を使って効果音を再生する
+  // ============================================================
+
+  /** 音声コンテキスト（ユーザー操作後に初期化する） */
+  let 音声コンテキスト = null;
+
+  /**
+   * 音声コンテキストを初期化する
+   * ブラウザの制限により、ユーザーが画面を触った後に初期化する必要がある
+   */
+  function 音声初期化() {
+    if (!音声コンテキスト) {
+      音声コンテキスト = new (window.AudioContext || window.webkitAudioContext)();
+    }
+  }
+
+  /**
+   * 効果音を再生する
+   * @param {string} 種類 - 'スタート' / 'スコア' / 'ゲームオーバー'
+   */
+  function 効果音再生(種類) {
+    if (!音声コンテキスト) return;
+
+    // オシレーター（音を鳴らす波形発生器）を作成
+    const オシレーター = 音声コンテキスト.createOscillator();
+    // ゲインノード（音量を制御する）を作成
+    const 音量ノード = 音声コンテキスト.createGain();
+
+    // 音声の流れ：オシレーター → 音量ノード → スピーカー
+    オシレーター.connect(音量ノード);
+    音量ノード.connect(音声コンテキスト.destination);
+
+    const 現在時刻 = 音声コンテキスト.currentTime;
+
+    if (種類 === 'スタート') {
+      // ゲーム開始：低い音から高い音へ上がる（明るい感じ）
+      オシレーター.type = 'square';
+      オシレーター.frequency.setValueAtTime(330, 現在時刻);
+      オシレーター.frequency.linearRampToValueAtTime(660, 現在時刻 + 0.25);
+      音量ノード.gain.setValueAtTime(0.12, 現在時刻);
+      音量ノード.gain.linearRampToValueAtTime(0, 現在時刻 + 0.3);
+      オシレーター.start(現在時刻);
+      オシレーター.stop(現在時刻 + 0.3);
+
+    } else if (種類 === 'スコア') {
+      // 得点音：短い高い音（ポップな感じ）
+      オシレーター.type = 'sine';
+      オシレーター.frequency.setValueAtTime(880, 現在時刻);
+      音量ノード.gain.setValueAtTime(0.08, 現在時刻);
+      音量ノード.gain.linearRampToValueAtTime(0, 現在時刻 + 0.1);
+      オシレーター.start(現在時刻);
+      オシレーター.stop(現在時刻 + 0.1);
+
+    } else if (種類 === 'ゲームオーバー') {
+      // ゲームオーバー音：高い音から低い音へ下がる（残念な感じ）
+      オシレーター.type = 'sawtooth';
+      オシレーター.frequency.setValueAtTime(440, 現在時刻);
+      オシレーター.frequency.linearRampToValueAtTime(100, 現在時刻 + 0.6);
+      音量ノード.gain.setValueAtTime(0.18, 現在時刻);
+      音量ノード.gain.linearRampToValueAtTime(0, 現在時刻 + 0.65);
+      オシレーター.start(現在時刻);
+      オシレーター.stop(現在時刻 + 0.65);
+    }
+  }
+
+  // ============================================================
+  //  キャンバスのサイズ調整
+  //  画面サイズに合わせてキャンバスを調整する
+  // ============================================================
+  function キャンバスサイズ調整() {
+    // 背景キャンバスをウィンドウ全体に合わせる
+    背景キャンバス.width  = window.innerWidth;
+    背景キャンバス.height = window.innerHeight;
+
+    // ゲームキャンバスは利用可能な幅に合わせる（最大448px）
+    const 利用可能幅  = Math.min(window.innerWidth - 32, 448);
+    // 高さは縦長にしすぎないよう制限する
+    const 利用可能高さ = Math.min(window.innerHeight - 200, 580);
+    ゲームキャンバス.width  = 利用可能幅;
+    ゲームキャンバス.height = 利用可能高さ;
+    キャンバス幅  = 利用可能幅;
+    キャンバス高さ = 利用可能高さ;
+
+    // プレイヤーの初期位置を中央に設定
+    if (ゲーム状態 !== 'プレイ中') {
+      プレイヤーX = キャンバス幅 / 2;
+    }
+
+    // 星を再生成（サイズが変わったので）
+    星を生成する();
+  }
+
+  // ============================================================
+  //  背景の星を生成する
+  // ============================================================
+  function 星を生成する() {
+    星一覧 = [];
+    // 画面の広さに応じて星の数を決める
+    const 星の数 = Math.floor((背景キャンバス.width * 背景キャンバス.height) / 7000);
+    for (let i = 0; i < 星の数; i++) {
+      星一覧.push({
+        x:      Math.random() * 背景キャンバス.width,
+        y:      Math.random() * 背景キャンバス.height,
+        サイズ: Math.random() * 1.8 + 0.4,
+        落下速度: Math.random() * 0.25 + 0.08,
+        明るさ:   Math.random(),
+        明るさ変化速度: (Math.random() - 0.5) * 0.015,
+      });
+    }
+  }
+
+  // ============================================================
+  //  背景の描画（星のアニメーション）
+  // ============================================================
+  function 背景を描画する() {
+    // 宇宙のグラデーション背景
+    const グラデーション = 背景描画コンテキスト.createLinearGradient(0, 0, 0, 背景キャンバス.height);
+    グラデーション.addColorStop(0,   '#04040e');
+    グラデーション.addColorStop(0.5, '#0a0a20');
+    グラデーション.addColorStop(1,   '#07071a');
+    背景描画コンテキスト.fillStyle = グラデーション;
+    背景描画コンテキスト.fillRect(0, 0, 背景キャンバス.width, 背景キャンバス.height);
+
+    // 各星を更新して描画する
+    for (const 星 of 星一覧) {
+      // 明るさをじわじわ変化させる（点滅エフェクト）
+      星.明るさ += 星.明るさ変化速度;
+      if (星.明るさ > 1)   { 星.明るさ = 1;   星.明るさ変化速度 *= -1; }
+      if (星.明るさ < 0.1) { 星.明るさ = 0.1; 星.明るさ変化速度 *= -1; }
+
+      // 星をゆっくり下に動かす（流れ星のような効果）
+      星.y += 星.落下速度;
+      if (星.y > 背景キャンバス.height) {
+        // 画面下を越えたら上から再出現
+        星.y = 0;
+        星.x = Math.random() * 背景キャンバス.width;
+      }
+
+      背景描画コンテキスト.save();
+      背景描画コンテキスト.globalAlpha = 星.明るさ;
+      背景描画コンテキスト.fillStyle = '#ffffff';
+      背景描画コンテキスト.beginPath();
+      背景描画コンテキスト.arc(星.x, 星.y, 星.サイズ, 0, Math.PI * 2);
+      背景描画コンテキスト.fill();
+      背景描画コンテキスト.restore();
+    }
+  }
+
+  // ============================================================
+  //  ゲームの初期化（ゲーム開始 / リスタート時に呼ぶ）
+  // ============================================================
+  function ゲームを初期化する() {
+    現在スコア  = 0;
+    プレイヤーX = キャンバス幅 / 2;
+    障害物一覧  = [];
+    スコアタイマー = 0;
+    出現タイマー   = 0;
+    キー状態 = { 左: false, 右: false };
+    HUDを更新する();
+  }
+
+  // ============================================================
+  //  ゲームを開始する
+  // ============================================================
+  function ゲームを開始する() {
+    音声初期化();
+    ゲームを初期化する();
+    ゲーム状態 = 'プレイ中';
+    効果音再生('スタート');
+    前フレーム時刻 = performance.now();
+    requestAnimationFrame(ゲームループ);
+  }
+
+  // ============================================================
+  //  HUD（スコア表示）を更新する
+  // ============================================================
+  function HUDを更新する() {
+    document.getElementById('現在スコア数値').textContent = 現在スコア;
+    document.getElementById('ハイスコア数値').textContent = 最高スコア;
+  }
+
+  // ============================================================
+  //  障害物を1つ生成する
+  //  キャラクタータイプ（0〜7）をランダムに割り当てる
+  // ============================================================
+  function 障害物を生成する() {
+    // X座標をランダムに決める（画面内に収まるように）
+    const x = Math.random() * (キャンバス幅 - キャラクターサイズ);
+    // キャラクタータイプを0〜7でランダムに決める
+    const タイプ = Math.floor(Math.random() * 8);
+    障害物一覧.push({
+      x:  x,
+      y:  -キャラクターサイズ, // 画面の上から出現
+      幅: キャラクターサイズ,
+      高さ: キャラクターサイズ,
+      キャラタイプ: タイプ,
+    });
+  }
+
+  // ============================================================
+  //  現在の落下速度を計算する（スコアが増えるほど速くなる）
+  // ============================================================
+  function 落下速度を計算する() {
+    // スコアに比例して速くなるが、最大で基本速度の2.5倍まで
+    return 基本落下速度 + Math.min(現在スコア * 0.055, 基本落下速度 * 1.5);
+  }
+
+  // ============================================================
+  //  現在の障害物出現間隔を計算する（スコアが増えるほど短くなる）
+  // ============================================================
+  function 出現間隔を計算する() {
+    return Math.max(障害物出現基本間隔 - 現在スコア * 10, 650);
+  }
+
+  // ============================================================
+  //  衝突判定（AABB方式：軸平行境界ボックス）
+  //  2つの長方形が重なっているかを確認する
+  //
+  //  「AABB方式」とは：
+  //  　縦（上下）と横（左右）の重なりを別々にチェックして、
+  //  　両方重なっていれば衝突と判定する方法。
+  // ============================================================
+  function 衝突しているか(障害物) {
+    // プレイヤーの当たり判定（少し小さめにして余裕を持たせる）
+    const 余白 = 5;
+    const プレイヤー左端 = プレイヤーX - プレイヤー幅  / 2 + 余白;
+    const プレイヤー右端 = プレイヤーX + プレイヤー幅  / 2 - 余白;
+    const プレイヤー上端 = キャンバス高さ - プレイヤー高さ - 12 + 余白;
+    const プレイヤー下端 = キャンバス高さ - 12 - 余白;
+
+    // 障害物の当たり判定
+    const 障害物左端 = 障害物.x;
+    const 障害物右端 = 障害物.x + 障害物.幅;
+    const 障害物上端 = 障害物.y;
+    const 障害物下端 = 障害物.y + 障害物.高さ;
+
+    // 横方向と縦方向、両方で重なっていれば衝突
+    const 横方向重なり = プレイヤー左端 < 障害物右端 && プレイヤー右端 > 障害物左端;
+    const 縦方向重なり = プレイヤー上端 < 障害物下端 && プレイヤー下端 > 障害物上端;
+    return 横方向重なり && 縦方向重なり;
+  }
+
+  // ============================================================
+  //  プレイヤーを描画する（宇宙船の形）
+  // ============================================================
+  function プレイヤーを描画する() {
+    const x      = プレイヤーX;
+    const y      = キャンバス高さ - プレイヤー高さ - 12;
+    const 半幅  = プレイヤー幅  / 2;
+    const 半高さ = プレイヤー高さ / 2;
+
+    描画コンテキスト.save();
+
+    // --- エンジンの炎（宇宙船の後ろ側） ---
+    const 炎サイズ = 7 + Math.random() * 7; // ランダムに揺らす
+    const 炎グラデーション = 描画コンテキスト.createLinearGradient(
+      x, y + 半高さ,
+      x, y + プレイヤー高さ + 炎サイズ
+    );
+    炎グラデーション.addColorStop(0,   'rgba(255, 160, 20, 0.95)');
+    炎グラデーション.addColorStop(0.5, 'rgba(255, 80,  10, 0.6)');
+    炎グラデーション.addColorStop(1,   'rgba(255, 40,  0,  0)');
+    描画コンテキスト.fillStyle = 炎グラデーション;
+    描画コンテキスト.beginPath();
+    描画コンテキスト.moveTo(x - 半幅 * 0.35, y + 半高さ * 1.5);
+    描画コンテキスト.lineTo(x, y + プレイヤー高さ + 炎サイズ);
+    描画コンテキスト.lineTo(x + 半幅 * 0.35, y + 半高さ * 1.5);
+    描画コンテキスト.fill();
+
+    // --- 宇宙船本体（三角形） ---
+    const 船グラデーション = 描画コンテキスト.createLinearGradient(
+      x - 半幅, y,
+      x + 半幅, y + プレイヤー高さ
+    );
+    船グラデーション.addColorStop(0, '#8ecffa');
+    船グラデーション.addColorStop(1, '#1a6db5');
+    描画コンテキスト.fillStyle = 船グラデーション;
+    描画コンテキスト.shadowColor = '#5aacff';
+    描画コンテキスト.shadowBlur  = 14;
+    描画コンテキスト.beginPath();
+    描画コンテキスト.moveTo(x,            y);                       // 先端（上）
+    描画コンテキスト.lineTo(x + 半幅,     y + プレイヤー高さ);     // 右下
+    描画コンテキスト.lineTo(x - 半幅,     y + プレイヤー高さ);     // 左下
+    描画コンテキスト.closePath();
+    描画コンテキスト.fill();
+
+    // --- コックピット（円形の窓） ---
+    描画コンテキスト.shadowBlur = 0;
+    描画コンテキスト.fillStyle  = 'rgba(210, 245, 255, 0.85)';
+    描画コンテキスト.beginPath();
+    描画コンテキスト.arc(x, y + 半高さ * 0.95, 5.5, 0, Math.PI * 2);
+    描画コンテキスト.fill();
+
+    描画コンテキスト.restore();
+  }
+
+  // ============================================================
+  //  障害物（アニメキャラ）の描画 — メインディスパッチャー
+  //  キャラタイプに応じて対応する描画関数を呼び出す
+  // ============================================================
+  function 障害物を描画する(障害物) {
+    // キャラクターの中心座標とサイズを計算する
+    const cx = 障害物.x + キャラクターサイズ / 2; // 中心X
+    const cy = 障害物.y + キャラクターサイズ / 2; // 中心Y
+    const s  = キャラクターサイズ / 2;             // 半径（半分のサイズ）
+
+    // タイプに応じてキャラクターを描画する
+    switch (障害物.キャラタイプ) {
+      case 0: キャラ_まるこ(cx, cy, s);   break; // 丸顔ちびキャラ
+      case 1: キャラ_ねこ(cx, cy, s);     break; // 猫キャラ
+      case 2: キャラ_ヒーロー(cx, cy, s); break; // 熱血主人公タイプ
+      case 3: キャラ_おばけ(cx, cy, s);   break; // 幽霊キャラ
+      case 4: キャラ_きつね(cx, cy, s);   break; // 狐キャラ
+      case 5: キャラ_ロボット(cx, cy, s); break; // メカロボット
+      case 6: キャラ_おに(cx, cy, s);     break; // 鬼キャラ
+      case 7: キャラ_てんし(cx, cy, s);   break; // 天使キャラ
+    }
+  }
+
+  // ============================================================
+  //  キャラクター描画関数
+  //  引数: cx=中心X, cy=中心Y, s=半サイズ（キャンバス座標）
+  // ============================================================
+
+  // --- タイプ0: まるこ（丸顔ちびキャラ） ---
+  // ピンクの丸顔、大きな目、チークのある可愛いキャラ
+  function キャラ_まるこ(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+
+    // 顔の光彩
+    c.shadowColor = '#ff88aa';
+    c.shadowBlur  = 10;
+
+    // 顔（ピーチ色の丸）
+    c.fillStyle = '#ffc8a0';
+    c.beginPath();
+    c.arc(cx, cy + s * 0.08, s * 0.82, 0, Math.PI * 2);
+    c.fill();
+
+    // 黒髪（顔の上半分を覆う）
+    c.fillStyle = '#222222';
+    c.beginPath();
+    c.arc(cx, cy - s * 0.1, s * 0.82, Math.PI, 0); // 半円で髪を表現
+    c.fill();
+    // 前髪のぱっつん部分
+    c.fillRect(cx - s * 0.82, cy - s * 0.4, s * 1.64, s * 0.32);
+
+    c.shadowBlur = 0;
+
+    // 目（白目）
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.ellipse(cx - s * 0.3, cy + s * 0.1, s * 0.22, s * 0.28, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(cx + s * 0.3, cy + s * 0.1, s * 0.22, s * 0.28, 0, 0, Math.PI * 2); c.fill();
+
+    // 目（黒目）
+    c.fillStyle = '#1a1a1a';
+    c.beginPath(); c.arc(cx - s * 0.3, cy + s * 0.12, s * 0.14, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(cx + s * 0.3, cy + s * 0.12, s * 0.14, 0, Math.PI * 2); c.fill();
+
+    // 瞳のハイライト
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(cx - s * 0.24, cy + s * 0.06, s * 0.06, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(cx + s * 0.36, cy + s * 0.06, s * 0.06, 0, Math.PI * 2); c.fill();
+
+    // ほっぺのチーク（ピンク）
+    c.fillStyle = 'rgba(255, 130, 150, 0.45)';
+    c.beginPath(); c.ellipse(cx - s * 0.52, cy + s * 0.3, s * 0.22, s * 0.14, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(cx + s * 0.52, cy + s * 0.3, s * 0.22, s * 0.14, 0, 0, Math.PI * 2); c.fill();
+
+    // 口（小さなUの字）
+    c.strokeStyle = '#cc6677';
+    c.lineWidth = s * 0.08;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(cx, cy + s * 0.42, s * 0.14, 0.1, Math.PI - 0.1);
+    c.stroke();
+
+    c.restore();
+  }
+
+  // --- タイプ1: ねこ（猫キャラ） ---
+  // 三角の耳、ひげ、ネコ目が特徴の白猫キャラ
+  function キャラ_ねこ(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+    c.shadowColor = '#aaeeff';
+    c.shadowBlur  = 10;
+
+    // 耳（三角形、左右）
+    c.fillStyle = '#f0f0f0';
+    c.beginPath(); // 左耳
+    c.moveTo(cx - s * 0.65, cy - s * 0.3);
+    c.lineTo(cx - s * 0.25, cy - s * 0.85);
+    c.lineTo(cx - s * 0.05, cy - s * 0.35);
+    c.closePath(); c.fill();
+    c.beginPath(); // 右耳
+    c.moveTo(cx + s * 0.65, cy - s * 0.3);
+    c.lineTo(cx + s * 0.25, cy - s * 0.85);
+    c.lineTo(cx + s * 0.05, cy - s * 0.35);
+    c.closePath(); c.fill();
+
+    // 耳の内側（ピンク）
+    c.fillStyle = '#ffb0c0';
+    c.beginPath(); // 左耳内側
+    c.moveTo(cx - s * 0.57, cy - s * 0.34);
+    c.lineTo(cx - s * 0.27, cy - s * 0.75);
+    c.lineTo(cx - s * 0.12, cy - s * 0.38);
+    c.closePath(); c.fill();
+    c.beginPath(); // 右耳内側
+    c.moveTo(cx + s * 0.57, cy - s * 0.34);
+    c.lineTo(cx + s * 0.27, cy - s * 0.75);
+    c.lineTo(cx + s * 0.12, cy - s * 0.38);
+    c.closePath(); c.fill();
+
+    // 顔（白い丸）
+    c.fillStyle = '#f5f5f5';
+    c.beginPath();
+    c.arc(cx, cy + s * 0.05, s * 0.78, 0, Math.PI * 2);
+    c.fill();
+    c.shadowBlur = 0;
+
+    // 目（緑色の猫目：縦長の楕円）
+    c.fillStyle = '#55cc88';
+    c.beginPath(); c.ellipse(cx - s * 0.28, cy - s * 0.04, s * 0.19, s * 0.26, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(cx + s * 0.28, cy - s * 0.04, s * 0.19, s * 0.26, 0, 0, Math.PI * 2); c.fill();
+
+    // 目の縦長の瞳孔（黒）
+    c.fillStyle = '#111111';
+    c.beginPath(); c.ellipse(cx - s * 0.28, cy - s * 0.04, s * 0.07, s * 0.22, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(cx + s * 0.28, cy - s * 0.04, s * 0.07, s * 0.22, 0, 0, Math.PI * 2); c.fill();
+
+    // 目のハイライト
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(cx - s * 0.22, cy - s * 0.1, s * 0.06, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(cx + s * 0.34, cy - s * 0.1, s * 0.06, 0, Math.PI * 2); c.fill();
+
+    // 鼻（小さなピンクの三角）
+    c.fillStyle = '#ff99aa';
+    c.beginPath();
+    c.moveTo(cx, cy + s * 0.18);
+    c.lineTo(cx - s * 0.1, cy + s * 0.09);
+    c.lineTo(cx + s * 0.1, cy + s * 0.09);
+    c.closePath(); c.fill();
+
+    // ひげ（左右3本ずつ）
+    c.strokeStyle = '#888888';
+    c.lineWidth = s * 0.04;
+    c.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const hy = cy + s * (0.12 + i * 0.1);
+      c.beginPath(); c.moveTo(cx - s * 0.15, hy); c.lineTo(cx - s * 0.78, hy - s * 0.04 * i); c.stroke();
+      c.beginPath(); c.moveTo(cx + s * 0.15, hy); c.lineTo(cx + s * 0.78, hy - s * 0.04 * i); c.stroke();
+    }
+
+    c.restore();
+  }
+
+  // --- タイプ2: ヒーロー（熱血主人公タイプ） ---
+  // トゲトゲの金髪、鋭い目、ハチマキが特徴の少年漫画主人公スタイル
+  function キャラ_ヒーロー(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+    c.shadowColor = '#ffdd44';
+    c.shadowBlur  = 12;
+
+    // トゲトゲの金髪（複数の三角形）
+    c.fillStyle = '#ffc200';
+    const 髪スパイク = [
+      [-s*0.55, -s*0.55, -s*0.35, -s*1.0, -s*0.15, -s*0.55],
+      [-s*0.2,  -s*0.62, 0,       -s*1.05, s*0.2,  -s*0.62],
+      [s*0.15,  -s*0.55, s*0.35,  -s*1.0,  s*0.55, -s*0.55],
+    ];
+    for (const [x1,y1,x2,y2,x3,y3] of 髪スパイク) {
+      c.beginPath();
+      c.moveTo(cx+x1, cy+y1); c.lineTo(cx+x2, cy+y2); c.lineTo(cx+x3, cy+y3);
+      c.closePath(); c.fill();
+    }
+
+    // 顔（肌色）
+    c.fillStyle = '#f5c88a';
+    c.beginPath();
+    c.arc(cx, cy + s * 0.05, s * 0.76, 0, Math.PI * 2);
+    c.fill();
+    c.shadowBlur = 0;
+
+    // 眉毛（太くてV字、険しい表情）
+    c.strokeStyle = '#663300';
+    c.lineWidth = s * 0.11;
+    c.lineCap = 'round';
+    c.beginPath(); c.moveTo(cx - s*0.5, cy - s*0.22); c.lineTo(cx - s*0.12, cy - s*0.1); c.stroke();
+    c.beginPath(); c.moveTo(cx + s*0.5, cy - s*0.22); c.lineTo(cx + s*0.12, cy - s*0.1); c.stroke();
+
+    // 目（細い切れ長の目）
+    c.fillStyle = '#1a1a1a';
+    c.beginPath(); c.ellipse(cx - s*0.28, cy + s*0.02, s*0.2, s*0.13, -0.2, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.ellipse(cx + s*0.28, cy + s*0.02, s*0.2, s*0.13,  0.2, 0, Math.PI*2); c.fill();
+
+    // 目のハイライト
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(cx - s*0.22, cy - s*0.03, s*0.06, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx + s*0.34, cy - s*0.03, s*0.06, 0, Math.PI*2); c.fill();
+
+    // ハチマキ（オレンジ色）
+    c.fillStyle = '#ff6600';
+    c.fillRect(cx - s*0.78, cy - s*0.38, s*1.56, s*0.18);
+    // ハチマキの結び目
+    c.beginPath();
+    c.moveTo(cx + s*0.72, cy - s*0.3);
+    c.lineTo(cx + s*0.9,  cy - s*0.5);
+    c.lineTo(cx + s*0.78, cy - s*0.22);
+    c.closePath(); c.fill();
+
+    // 口（グッと結んだ口）
+    c.strokeStyle = '#cc8844';
+    c.lineWidth = s * 0.08;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(cx - s*0.18, cy + s*0.42);
+    c.lineTo(cx + s*0.18, cy + s*0.42);
+    c.stroke();
+
+    c.restore();
+  }
+
+  // --- タイプ3: おばけ（幽霊キャラ） ---
+  // 白くてふわふわした幽霊、驚いた顔
+  function キャラ_おばけ(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+    c.shadowColor = '#aaccff';
+    c.shadowBlur  = 14;
+
+    // 体（しずく型の白いゴースト）
+    c.fillStyle = '#e8e8ff';
+    c.beginPath();
+    c.arc(cx, cy - s * 0.1, s * 0.75, Math.PI, 0); // 上半分は半円
+    // 下部はウネウネした波型
+    c.lineTo(cx + s * 0.75, cy + s * 0.65);
+    c.quadraticCurveTo(cx + s*0.55, cy + s*0.45, cx + s*0.35, cy + s*0.65);
+    c.quadraticCurveTo(cx + s*0.15, cy + s*0.85, cx,          cy + s*0.65);
+    c.quadraticCurveTo(cx - s*0.15, cy + s*0.45, cx - s*0.35, cy + s*0.65);
+    c.quadraticCurveTo(cx - s*0.55, cy + s*0.85, cx - s*0.75, cy + s*0.65);
+    c.lineTo(cx - s * 0.75, cy - s * 0.1);
+    c.closePath();
+    c.fill();
+    c.shadowBlur = 0;
+
+    // 目（大きな丸目、驚いた顔）
+    c.fillStyle = '#222244';
+    c.beginPath(); c.arc(cx - s*0.28, cy - s*0.1, s*0.2, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx + s*0.28, cy - s*0.1, s*0.2, 0, Math.PI*2); c.fill();
+
+    // 目のハイライト
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(cx - s*0.2,  cy - s*0.17, s*0.08, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx + s*0.36, cy - s*0.17, s*0.08, 0, Math.PI*2); c.fill();
+
+    // 口（丸く開いた驚きの口）
+    c.fillStyle = '#333366';
+    c.beginPath();
+    c.arc(cx, cy + s*0.22, s*0.17, 0, Math.PI*2);
+    c.fill();
+
+    // 頭のてっぺんにふわっとした突起
+    c.fillStyle = '#d0d0f0';
+    c.beginPath();
+    c.arc(cx - s*0.15, cy - s*0.82, s*0.16, 0, Math.PI*2);
+    c.fill();
+
+    c.restore();
+  }
+
+  // --- タイプ4: きつね（狐キャラ） ---
+  // 三角のキツネ耳、しっぽ、アンバー色の目が特徴
+  function キャラ_きつね(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+    c.shadowColor = '#ff9944';
+    c.shadowBlur  = 10;
+
+    // キツネ耳（とがった三角、オレンジ）
+    c.fillStyle = '#e06020';
+    c.beginPath(); // 左耳
+    c.moveTo(cx - s*0.7, cy - s*0.25);
+    c.lineTo(cx - s*0.4, cy - s*0.9);
+    c.lineTo(cx - s*0.1, cy - s*0.3);
+    c.closePath(); c.fill();
+    c.beginPath(); // 右耳
+    c.moveTo(cx + s*0.7, cy - s*0.25);
+    c.lineTo(cx + s*0.4, cy - s*0.9);
+    c.lineTo(cx + s*0.1, cy - s*0.3);
+    c.closePath(); c.fill();
+
+    // 耳の内側（白）
+    c.fillStyle = '#fff0e0';
+    c.beginPath();
+    c.moveTo(cx - s*0.6, cy - s*0.3);
+    c.lineTo(cx - s*0.4, cy - s*0.78);
+    c.lineTo(cx - s*0.16, cy - s*0.34);
+    c.closePath(); c.fill();
+    c.beginPath();
+    c.moveTo(cx + s*0.6, cy - s*0.3);
+    c.lineTo(cx + s*0.4, cy - s*0.78);
+    c.lineTo(cx + s*0.16, cy - s*0.34);
+    c.closePath(); c.fill();
+
+    // 顔（クリーム色の楕円）
+    c.fillStyle = '#ffe0c0';
+    c.beginPath();
+    c.ellipse(cx, cy + s*0.06, s*0.74, s*0.72, 0, 0, Math.PI*2);
+    c.fill();
+    c.shadowBlur = 0;
+
+    // 頬のオレンジのマーク（キツネらしい模様）
+    c.fillStyle = 'rgba(220, 100, 30, 0.35)';
+    c.beginPath(); c.ellipse(cx - s*0.5, cy + s*0.2, s*0.22, s*0.14, -0.3, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.ellipse(cx + s*0.5, cy + s*0.2, s*0.22, s*0.14,  0.3, 0, Math.PI*2); c.fill();
+
+    // 目（アンバー色の切れ長の目）
+    c.fillStyle = '#cc8800';
+    c.beginPath(); c.ellipse(cx - s*0.28, cy - s*0.02, s*0.2, s*0.15, 0.15, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.ellipse(cx + s*0.28, cy - s*0.02, s*0.2, s*0.15,-0.15, 0, Math.PI*2); c.fill();
+    c.fillStyle = '#1a1a1a';
+    c.beginPath(); c.ellipse(cx - s*0.28, cy - s*0.02, s*0.1, s*0.13, 0, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.ellipse(cx + s*0.28, cy - s*0.02, s*0.1, s*0.13, 0, 0, Math.PI*2); c.fill();
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(cx - s*0.22, cy - s*0.07, s*0.06, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx + s*0.34, cy - s*0.07, s*0.06, 0, Math.PI*2); c.fill();
+
+    // 鼻（小さな逆三角）
+    c.fillStyle = '#cc5533';
+    c.beginPath();
+    c.moveTo(cx, cy + s*0.2);
+    c.lineTo(cx - s*0.1, cy + s*0.11);
+    c.lineTo(cx + s*0.1, cy + s*0.11);
+    c.closePath(); c.fill();
+
+    // 口
+    c.strokeStyle = '#aa4422';
+    c.lineWidth = s*0.07;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(cx - s*0.14, cy + s*0.35);
+    c.quadraticCurveTo(cx, cy + s*0.48, cx + s*0.14, cy + s*0.35);
+    c.stroke();
+
+    c.restore();
+  }
+
+  // --- タイプ5: ロボット（メカキャラ） ---
+  // 四角い頭、バイザー目、アンテナが特徴のSFロボット
+  function キャラ_ロボット(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+    c.shadowColor = '#44aaff';
+    c.shadowBlur  = 12;
+
+    // アンテナ
+    c.strokeStyle = '#8899aa';
+    c.lineWidth = s * 0.1;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(cx, cy - s*0.72);
+    c.lineTo(cx, cy - s*0.95);
+    c.stroke();
+    // アンテナ先端の玉
+    c.fillStyle = '#ff4444';
+    c.beginPath(); c.arc(cx, cy - s*0.98, s*0.1, 0, Math.PI*2); c.fill();
+
+    // 頭の本体（角丸の四角）
+    const rg = c.createLinearGradient(cx - s*0.78, cy - s*0.7, cx + s*0.78, cy + s*0.72);
+    rg.addColorStop(0, '#8899bb');
+    rg.addColorStop(1, '#445566');
+    c.fillStyle = rg;
+    c.shadowBlur = 0;
+    c.beginPath();
+    c.roundRect(cx - s*0.76, cy - s*0.7, s*1.52, s*1.42, s*0.18);
+    c.fill();
+
+    // 顔パネル（少し明るい四角）
+    c.fillStyle = 'rgba(200, 220, 255, 0.15)';
+    c.beginPath();
+    c.roundRect(cx - s*0.6, cy - s*0.55, s*1.2, s*1.1, s*0.12);
+    c.fill();
+
+    // バイザー（横長の一枚目）
+    const vg = c.createLinearGradient(cx - s*0.52, cy - s*0.22, cx - s*0.52, cy + s*0.1);
+    vg.addColorStop(0, '#44ddff');
+    vg.addColorStop(1, '#0088cc');
+    c.fillStyle = vg;
+    c.beginPath();
+    c.roundRect(cx - s*0.52, cy - s*0.22, s*1.04, s*0.32, s*0.1);
+    c.fill();
+
+    // バイザーのスキャンライン（光っているように見せる）
+    c.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    c.fillRect(cx - s*0.52, cy - s*0.14, s*1.04, s*0.06);
+
+    // ボルト（左右）
+    c.fillStyle = '#556677';
+    c.beginPath(); c.arc(cx - s*0.64, cy - s*0.44, s*0.09, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx + s*0.64, cy - s*0.44, s*0.09, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx - s*0.64, cy + s*0.44, s*0.09, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx + s*0.64, cy + s*0.44, s*0.09, 0, Math.PI*2); c.fill();
+
+    // スピーカー部分（小さな点々）
+    c.fillStyle = '#334455';
+    for (let i = -2; i <= 2; i++) {
+      c.beginPath(); c.arc(cx + i * s*0.18, cy + s*0.45, s*0.06, 0, Math.PI*2); c.fill();
+    }
+
+    c.restore();
+  }
+
+  // --- タイプ6: おに（鬼キャラ） ---
+  // 赤い顔、角、鋭い牙、迫力のある表情
+  function キャラ_おに(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+    c.shadowColor = '#ff3300';
+    c.shadowBlur  = 14;
+
+    // 角（2本）
+    c.fillStyle = '#ffcc00';
+    c.beginPath(); // 左角
+    c.moveTo(cx - s*0.45, cy - s*0.55);
+    c.lineTo(cx - s*0.3,  cy - s*0.95);
+    c.lineTo(cx - s*0.1,  cy - s*0.52);
+    c.closePath(); c.fill();
+    c.beginPath(); // 右角
+    c.moveTo(cx + s*0.45, cy - s*0.55);
+    c.lineTo(cx + s*0.3,  cy - s*0.95);
+    c.lineTo(cx + s*0.1,  cy - s*0.52);
+    c.closePath(); c.fill();
+
+    // 顔（赤い丸）
+    const fg = c.createRadialGradient(cx - s*0.2, cy - s*0.2, 0, cx, cy, s*0.82);
+    fg.addColorStop(0, '#ff6644');
+    fg.addColorStop(1, '#cc1100');
+    c.fillStyle = fg;
+    c.beginPath();
+    c.arc(cx, cy + s*0.05, s*0.8, 0, Math.PI*2);
+    c.fill();
+    c.shadowBlur = 0;
+
+    // 眉毛（超険しいV字）
+    c.strokeStyle = '#550000';
+    c.lineWidth = s*0.13;
+    c.lineCap = 'round';
+    c.beginPath(); c.moveTo(cx - s*0.55, cy - s*0.28); c.lineTo(cx - s*0.08, cy - s*0.06); c.stroke();
+    c.beginPath(); c.moveTo(cx + s*0.55, cy - s*0.28); c.lineTo(cx + s*0.08, cy - s*0.06); c.stroke();
+
+    // 目（黄色く光る怒り目）
+    c.fillStyle = '#ffee00';
+    c.beginPath(); c.ellipse(cx - s*0.28, cy + s*0.04, s*0.2, s*0.16, 0, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.ellipse(cx + s*0.28, cy + s*0.04, s*0.2, s*0.16, 0, 0, Math.PI*2); c.fill();
+    c.fillStyle = '#1a0000';
+    c.beginPath(); c.arc(cx - s*0.28, cy + s*0.04, s*0.1, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.arc(cx + s*0.28, cy + s*0.04, s*0.1, 0, Math.PI*2); c.fill();
+
+    // 口（牙付きの笑み）
+    c.fillStyle = '#550000';
+    c.beginPath();
+    c.moveTo(cx - s*0.42, cy + s*0.3);
+    c.quadraticCurveTo(cx, cy + s*0.68, cx + s*0.42, cy + s*0.3);
+    c.quadraticCurveTo(cx + s*0.2, cy + s*0.44, cx, cy + s*0.4);
+    c.quadraticCurveTo(cx - s*0.2, cy + s*0.44, cx - s*0.42, cy + s*0.3);
+    c.closePath(); c.fill();
+
+    // 牙（白い三角）
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.moveTo(cx - s*0.32, cy + s*0.3); c.lineTo(cx - s*0.2, cy + s*0.52); c.lineTo(cx - s*0.08, cy + s*0.3); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(cx + s*0.08, cy + s*0.3); c.lineTo(cx + s*0.2, cy + s*0.52); c.lineTo(cx + s*0.32, cy + s*0.3); c.closePath(); c.fill();
+
+    c.restore();
+  }
+
+  // --- タイプ7: てんし（天使キャラ） ---
+  // 白い羽、光輪（ハロ）、優しい笑顔の天使キャラ
+  function キャラ_てんし(cx, cy, s) {
+    const c = 描画コンテキスト;
+    c.save();
+    c.shadowColor = '#ffffaa';
+    c.shadowBlur  = 14;
+
+    // 光輪（ハロ）
+    c.strokeStyle = '#ffd700';
+    c.lineWidth = s * 0.1;
+    c.globalAlpha = 0.9;
+    c.beginPath();
+    c.ellipse(cx, cy - s*0.82, s*0.38, s*0.13, 0, 0, Math.PI*2);
+    c.stroke();
+    c.globalAlpha = 1;
+    c.shadowBlur = 0;
+
+    // 翼（左右の白い羽）
+    c.fillStyle = 'rgba(230, 240, 255, 0.95)';
+    // 左翼
+    c.beginPath();
+    c.moveTo(cx - s*0.2, cy + s*0.1);
+    c.bezierCurveTo(cx - s*0.6, cy - s*0.4, cx - s*1.0, cy - s*0.1, cx - s*0.85, cy + s*0.45);
+    c.bezierCurveTo(cx - s*0.6, cy + s*0.3, cx - s*0.35, cy + s*0.25, cx - s*0.2, cy + s*0.1);
+    c.closePath(); c.fill();
+    // 右翼
+    c.beginPath();
+    c.moveTo(cx + s*0.2, cy + s*0.1);
+    c.bezierCurveTo(cx + s*0.6, cy - s*0.4, cx + s*1.0, cy - s*0.1, cx + s*0.85, cy + s*0.45);
+    c.bezierCurveTo(cx + s*0.6, cy + s*0.3, cx + s*0.35, cy + s*0.25, cx + s*0.2, cy + s*0.1);
+    c.closePath(); c.fill();
+    // 羽の輪郭
+    c.strokeStyle = 'rgba(150, 190, 255, 0.6)';
+    c.lineWidth = s*0.04;
+
+    // 顔（柔らかいクリーム色の丸）
+    const ag = c.createRadialGradient(cx - s*0.2, cy - s*0.2, 0, cx, cy, s*0.76);
+    ag.addColorStop(0, '#fff5e0');
+    ag.addColorStop(1, '#f0d0a0');
+    c.fillStyle = ag;
+    c.beginPath();
+    c.arc(cx, cy + s*0.05, s*0.74, 0, Math.PI*2);
+    c.fill();
+
+    // 目（細い三日月形の笑い目）
+    c.strokeStyle = '#553300';
+    c.lineWidth = s*0.09;
+    c.lineCap = 'round';
+    c.beginPath(); // 左目
+    c.arc(cx - s*0.28, cy + s*0.02, s*0.17, Math.PI + 0.3, -0.3);
+    c.stroke();
+    c.beginPath(); // 右目
+    c.arc(cx + s*0.28, cy + s*0.02, s*0.17, Math.PI + 0.3, -0.3);
+    c.stroke();
+
+    // ほっぺのチーク（薄いピンク）
+    c.fillStyle = 'rgba(255, 170, 170, 0.4)';
+    c.beginPath(); c.ellipse(cx - s*0.5, cy + s*0.27, s*0.2, s*0.13, 0, 0, Math.PI*2); c.fill();
+    c.beginPath(); c.ellipse(cx + s*0.5, cy + s*0.27, s*0.2, s*0.13, 0, 0, Math.PI*2); c.fill();
+
+    // 口（やさしいほほえみ）
+    c.strokeStyle = '#aa7744';
+    c.lineWidth = s*0.08;
+    c.beginPath();
+    c.arc(cx, cy + s*0.38, s*0.16, 0.15, Math.PI - 0.15);
+    c.stroke();
+
+    c.restore();
+  }
+
+  // ============================================================
+  //  オーバーレイ画面を描画する
+  //  （タイトル画面・ゲームオーバー画面）
+  // ============================================================
+  function オーバーレイを描画する() {
+    // 半透明の暗い背景
+    描画コンテキスト.fillStyle = 'rgba(2, 2, 18, 0.80)';
+    描画コンテキスト.fillRect(0, 0, キャンバス幅, キャンバス高さ);
+
+    描画コンテキスト.save();
+    描画コンテキスト.textAlign = 'center';
+
+    if (ゲーム状態 === 'タイトル') {
+      // ---- タイトル画面 ----
+      描画コンテキスト.font        = `bold ${Math.floor(キャンバス幅 * 0.1)}px 'Segoe UI', Arial`;
+      描画コンテキスト.fillStyle   = '#ffffff';
+      描画コンテキスト.shadowColor = '#5aacff';
+      描画コンテキスト.shadowBlur  = 22;
+      描画コンテキスト.fillText('ドッジゲーム', キャンバス幅 / 2, キャンバス高さ * 0.36);
+
+      // 説明テキスト
+      描画コンテキスト.shadowBlur  = 0;
+      描画コンテキスト.font        = `${Math.floor(キャンバス幅 * 0.044)}px 'Segoe UI', Arial`;
+      描画コンテキスト.fillStyle   = 'rgba(200, 220, 255, 0.75)';
+      描画コンテキスト.fillText('落ちてくる障害物をよけよう！', キャンバス幅 / 2, キャンバス高さ * 0.49);
+
+      // 操作説明
+      描画コンテキスト.font      = `${Math.floor(キャンバス幅 * 0.037)}px 'Segoe UI', Arial`;
+      描画コンテキスト.fillStyle = 'rgba(170, 195, 255, 0.55)';
+      描画コンテキスト.fillText('PC: 矢印キー ／ スマホ: ボタン', キャンバス幅 / 2, キャンバス高さ * 0.565);
+
+      // スタートボタン
+      ボタンを描画する(キャンバス幅 / 2, キャンバス高さ * 0.72, 'ゲームスタート ▶');
+
+    } else if (ゲーム状態 === 'ゲームオーバー') {
+      // ---- ゲームオーバー画面 ----
+      描画コンテキスト.font        = `bold ${Math.floor(キャンバス幅 * 0.09)}px 'Segoe UI', Arial`;
+      描画コンテキスト.fillStyle   = '#ff6b6b';
+      描画コンテキスト.shadowColor = '#ff3333';
+      描画コンテキスト.shadowBlur  = 22;
+      描画コンテキスト.fillText('ゲームオーバー', キャンバス幅 / 2, キャンバス高さ * 0.34);
+
+      // スコア
+      描画コンテキスト.shadowBlur  = 0;
+      描画コンテキスト.font        = `${Math.floor(キャンバス幅 * 0.055)}px 'Segoe UI', Arial`;
+      描画コンテキスト.fillStyle   = '#ffffff';
+      描画コンテキスト.fillText(`スコア：${現在スコア}`, キャンバス幅 / 2, キャンバス高さ * 0.47);
+
+      // ハイスコア
+      描画コンテキスト.font      = `${Math.floor(キャンバス幅 * 0.046)}px 'Segoe UI', Arial`;
+      描画コンテキスト.fillStyle = '#ffd700';
+      描画コンテキスト.fillText(`ハイスコア：${最高スコア}`, キャンバス幅 / 2, キャンバス高さ * 0.565);
+
+      // リスタートボタン
+      ボタンを描画する(キャンバス幅 / 2, キャンバス高さ * 0.72, 'もう一度遊ぶ ↺');
+    }
+
+    描画コンテキスト.restore();
+  }
+
+  // ============================================================
+  //  キャンバス上のボタンを描画する（汎用）
+  // ============================================================
+  function ボタンを描画する(中心X, 中心Y, テキスト) {
+    const ボタン幅  = Math.min(キャンバス幅 * 0.58, 210);
+    const ボタン高さ = 46;
+    const 左端 = 中心X - ボタン幅 / 2;
+    const 上端 = 中心Y - ボタン高さ / 2;
+
+    描画コンテキスト.save();
+
+    // ボタン背景のグラデーション
+    const グラデーション = 描画コンテキスト.createLinearGradient(左端, 上端, 左端, 上端 + ボタン高さ);
+    グラデーション.addColorStop(0, '#5aacff');
+    グラデーション.addColorStop(1, '#1a6db5');
+    描画コンテキスト.fillStyle   = グラデーション;
+    描画コンテキスト.shadowColor = '#5aacff';
+    描画コンテキスト.shadowBlur  = 18;
+    描画コンテキスト.beginPath();
+    描画コンテキスト.roundRect(左端, 上端, ボタン幅, ボタン高さ, 11);
+    描画コンテキスト.fill();
+
+    // ボタンのテキスト
+    描画コンテキスト.shadowBlur   = 0;
+    描画コンテキスト.fillStyle    = '#ffffff';
+    描画コンテキスト.font         = `bold ${Math.floor(キャンバス幅 * 0.044)}px 'Segoe UI', Arial`;
+    描画コンテキスト.textAlign    = 'center';
+    描画コンテキスト.textBaseline = 'middle';
+    描画コンテキスト.fillText(テキスト, 中心X, 中心Y);
+
+    描画コンテキスト.restore();
+  }
+
+  // ============================================================
+  //  クリック / タップ位置がボタン内かどうか確認する
+  // ============================================================
+  function ボタン内かどうか確認(クリックX, クリックY) {
+    if (ゲーム状態 !== 'タイトル' && ゲーム状態 !== 'ゲームオーバー') return false;
+    const 中心X    = キャンバス幅 / 2;
+    const 中心Y    = キャンバス高さ * 0.72;
+    const ボタン幅  = Math.min(キャンバス幅 * 0.58, 210);
+    const ボタン高さ = 46;
+    return クリックX >= 中心X - ボタン幅  / 2 &&
+           クリックX <= 中心X + ボタン幅  / 2 &&
+           クリックY >= 中心Y - ボタン高さ / 2 &&
+           クリックY <= 中心Y + ボタン高さ / 2;
+  }
+
+  // ============================================================
+  //  ゲーム全体の描画処理
+  // ============================================================
+  function 画面を描画する() {
+    // ゲームエリアの背景をクリア
+    描画コンテキスト.clearRect(0, 0, キャンバス幅, キャンバス高さ);
+    描画コンテキスト.fillStyle = 'rgba(4, 4, 18, 0.97)';
+    描画コンテキスト.fillRect(0, 0, キャンバス幅, キャンバス高さ);
+
+    // ゲームエリアにも小さな星を固定表示（アクセント）
+    描画コンテキスト.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    for (let i = 0; i < 35; i++) {
+      // 固定シードで位置を決めてランダム感を出す
+      const sx = (i * 139.3) % キャンバス幅;
+      const sy = (i * 97.7 + 11) % キャンバス高さ;
+      描画コンテキスト.fillRect(Math.floor(sx), Math.floor(sy), 1, 1);
+    }
+
+    // プレイ中またはゲームオーバー画面では障害物とプレイヤーを表示する
+    if (ゲーム状態 === 'プレイ中' || ゲーム状態 === 'ゲームオーバー') {
+      for (const 障害物 of 障害物一覧) {
+        障害物を描画する(障害物);
+      }
+      プレイヤーを描画する();
+    }
+
+    // タイトルまたはゲームオーバー時はオーバーレイを表示する
+    if (ゲーム状態 === 'タイトル' || ゲーム状態 === 'ゲームオーバー') {
+      オーバーレイを描画する();
+    }
+  }
+
+  // ============================================================
+  //  ゲームループ（毎フレーム呼ばれるメインループ）
+  //
+  //  ゲームループとは：
+  //  　「更新 → 描画 → 更新 → 描画 …」を繰り返すゲームの心臓部。
+  //  　requestAnimationFrame を使って 1秒間に約60回呼ばれる。
+  // ============================================================
+  function ゲームループ(現在時刻) {
+    // 前フレームからの経過時間（ミリ秒）
+    const 経過時間 = 現在時刻 - 前フレーム時刻;
+    前フレーム時刻 = 現在時刻;
+
+    // ゲームが終わっていたらここで止まる
+    if (ゲーム状態 !== 'プレイ中') return;
+
+    // ==================
+    //  更新処理
+    // ==================
+
+    // プレイヤーを左右に移動させる
+    if (キー状態.左) プレイヤーX -= プレイヤー速度;
+    if (キー状態.右) プレイヤーX += プレイヤー速度;
+
+    // プレイヤーが画面の外に出ないように制限する
+    プレイヤーX = Math.max(
+      プレイヤー幅 / 2,
+      Math.min(キャンバス幅 - プレイヤー幅 / 2, プレイヤーX)
+    );
+
+    // 現在の落下速度を取得する
+    const 現在落下速度 = 落下速度を計算する();
+
+    // 各障害物を更新する（後ろから処理するので削除しても安全）
+    for (let i = 障害物一覧.length - 1; i >= 0; i--) {
+      // 障害物を下に移動させる
+      障害物一覧[i].y += 現在落下速度;
+
+      // 画面の下を過ぎた障害物は配列から削除する
+      if (障害物一覧[i].y > キャンバス高さ) {
+        障害物一覧.splice(i, 1);
+        continue;
+      }
+
+      // 衝突判定：プレイヤーと障害物が触れているか確認する
+      if (衝突しているか(障害物一覧[i])) {
+        // ゲームオーバー処理
+        if (現在スコア > 最高スコア) 最高スコア = 現在スコア;
+        ゲーム状態 = 'ゲームオーバー';
+        効果音再生('ゲームオーバー');
+        HUDを更新する();
+        画面を描画する(); // 最後のフレームを描画
+        return;           // ループを止める
+      }
+    }
+
+    // スコアタイマー：一定時間ごとにスコアを+1する
+    スコアタイマー += 経過時間;
+    if (スコアタイマー >= スコア加算間隔) {
+      スコアタイマー -= スコア加算間隔;
+      現在スコア++;
+      効果音再生('スコア');
+      HUDを更新する();
+    }
+
+    // 出現タイマー：一定時間ごとに障害物を生成する
+    出現タイマー += 経過時間;
+    if (出現タイマー >= 出現間隔を計算する()) {
+      出現タイマー = 0;
+      障害物を生成する();
+    }
+
+    // ==================
+    //  描画処理
+    // ==================
+    画面を描画する();
+
+    // 次のフレームをリクエストする（これで毎フレーム呼ばれ続ける）
+    requestAnimationFrame(ゲームループ);
+  }
+
+  // ============================================================
+  //  常時アニメーションループ（背景 + 停止中の画面）
+  //  プレイ中はゲームループが描画するため、停止中のみここで描画する
+  // ============================================================
+  function 常時アニメーションループ() {
+    背景を描画する(); // 背景（星）は常に更新
+
+    // プレイ中以外はここでゲーム画面も描画する
+    if (ゲーム状態 !== 'プレイ中') {
+      画面を描画する();
+    }
+
+    requestAnimationFrame(常時アニメーションループ);
+  }
+
+  // ============================================================
+  //  イベントリスナーの設定
+  // ============================================================
+
+  // ---- キーボード操作（PC用） ----
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft')  キー状態.左 = true;
+    if (e.key === 'ArrowRight') キー状態.右 = true;
+    // スペース・Enterキーでゲーム開始・リスタート
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (ゲーム状態 === 'タイトル' || ゲーム状態 === 'ゲームオーバー') {
+        ゲームを開始する();
+      }
+      e.preventDefault(); // スペースキーでページがスクロールするのを防ぐ
+    }
+  });
+
+  document.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft')  キー状態.左 = false;
+    if (e.key === 'ArrowRight') キー状態.右 = false;
+  });
+
+  // ---- キャンバスのクリック（ボタン判定） ----
+  ゲームキャンバス.addEventListener('click', (e) => {
+    const 範囲  = ゲームキャンバス.getBoundingClientRect();
+    // CSS上のサイズとキャンバスの実際のサイズの比率でスケール補正する
+    const スケールX = キャンバス幅 / 範囲.width;
+    const スケールY = キャンバス高さ / 範囲.height;
+    const クリックX  = (e.clientX - 範囲.left) * スケールX;
+    const クリックY  = (e.clientY - 範囲.top)  * スケールY;
+    if (ボタン内かどうか確認(クリックX, クリックY)) {
+      ゲームを開始する();
+    }
+  });
+
+  // ---- タッチ操作（キャンバスのタップ） ----
+  ゲームキャンバス.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    音声初期化();
+    const タッチ = e.changedTouches[0];
+    const 範囲   = ゲームキャンバス.getBoundingClientRect();
+    const スケールX = キャンバス幅 / 範囲.width;
+    const スケールY = キャンバス高さ / 範囲.height;
+    const タップX   = (タッチ.clientX - 範囲.left) * スケールX;
+    const タップY   = (タッチ.clientY - 範囲.top)  * スケールY;
+    if (ボタン内かどうか確認(タップX, タップY)) {
+      ゲームを開始する();
+    }
+  }, { passive: false });
+
+  // ---- スマートフォン用の左右ボタン ----
+  const 左ボタン要素 = document.getElementById('左ボタン');
+  const 右ボタン要素 = document.getElementById('右ボタン');
+
+  // タッチ操作
+  左ボタン要素.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    音声初期化();
+    キー状態.左 = true;
+    左ボタン要素.classList.add('押下中');
+  }, { passive: false });
+  左ボタン要素.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    キー状態.左 = false;
+    左ボタン要素.classList.remove('押下中');
+  }, { passive: false });
+  左ボタン要素.addEventListener('touchcancel', () => {
+    キー状態.左 = false;
+    左ボタン要素.classList.remove('押下中');
+  });
+
+  右ボタン要素.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    音声初期化();
+    キー状態.右 = true;
+    右ボタン要素.classList.add('押下中');
+  }, { passive: false });
+  右ボタン要素.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    キー状態.右 = false;
+    右ボタン要素.classList.remove('押下中');
+  }, { passive: false });
+  右ボタン要素.addEventListener('touchcancel', () => {
+    キー状態.右 = false;
+    右ボタン要素.classList.remove('押下中');
+  });
+
+  // マウス操作（PC でボタンを押した場合）
+  左ボタン要素.addEventListener('mousedown', () => { 音声初期化(); キー状態.左 = true;  });
+  左ボタン要素.addEventListener('mouseup',   () => { キー状態.左 = false; });
+  左ボタン要素.addEventListener('mouseleave',() => { キー状態.左 = false; });
+  右ボタン要素.addEventListener('mousedown', () => { 音声初期化(); キー状態.右 = true;  });
+  右ボタン要素.addEventListener('mouseup',   () => { キー状態.右 = false; });
+  右ボタン要素.addEventListener('mouseleave',() => { キー状態.右 = false; });
+
+  // ---- ウィンドウサイズ変更への対応 ----
+  window.addEventListener('resize', () => {
+    キャンバスサイズ調整();
+    画面を描画する();
+  });
+
+  // ============================================================
+  //  起動処理
+  // ============================================================
+  キャンバスサイズ調整(); // まずキャンバスのサイズを設定する
+  常時アニメーションループ(); // 背景アニメーションを開始する
+  </script>
+
+</body>
+</html>
